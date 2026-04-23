@@ -50,7 +50,7 @@ const addcourseSchema = new mongoose.Schema(
       type: String,
       required: [true, "Title Description is required"],
     },
-
+    state: { type: String },
     coursecity: {
       type: String,
       required: [true, "Course City is required"],
@@ -92,10 +92,14 @@ const addcourseSchema = new mongoose.Schema(
       default: true,
     },
   },
+
+  
   {
     timestamps: true,
     collection: "courses",
   },
+
+
 );
 
 const Course = mongoose.model("Course", addcourseSchema);

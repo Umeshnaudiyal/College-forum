@@ -20,6 +20,7 @@ export const CreateCourse = async (req, res) => {
       CoursemetaTitle,
       CoursemetaDescription,
       coursetitle,
+      state
     } = req.body;
     const department = await Department.findById(departmentId);
     if (!department) {
@@ -79,6 +80,7 @@ export const CreateCourse = async (req, res) => {
       department: departmentId,
       isPopular,
       slug,
+      state,
       coursetitle,
     });
 
@@ -121,6 +123,7 @@ export const updatecourse = async (req, res) => {
       slug,
       isPopular,
       coursetitle,
+      state,
       colleges, // ✅ NEW (array of college IDs)
     } = req.body;
 
@@ -158,6 +161,7 @@ export const updatecourse = async (req, res) => {
         CoursemetaTitle,
         CoursemetaDescription,
         slug,
+        state,
         isPopular,
         coursetitle,
         college: colleges, // ✅ overwrite colleges

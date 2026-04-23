@@ -31,6 +31,8 @@ const FIELD_MAP = {
   boardLogo: "baordlogoimage",
   questionBankFeaturedImage: "questionbankfeaturedImage",
   authorAvatar: "authoravatatarImage",
+  adBanner: "adbanner",
+  file: "file",
 };
 
 // ===============================

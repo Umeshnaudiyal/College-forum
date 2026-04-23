@@ -19,6 +19,11 @@ const BlogSchema = new mongoose.Schema(
       index: true,
     },
 
+    showPopup: {
+      type: Boolean,
+      default: false,
+    },
+
     category: {
       type: String,
       required: true,
@@ -72,6 +77,26 @@ const BlogSchema = new mongoose.Schema(
       sparse: true,
       index: true,
     },
+
+    faq: [
+      {
+        question: {
+          type: String,
+          // required: true,
+          trim: true,
+        },
+        answer: {
+          type: String,
+          // required: true,
+          trim: true,
+        },
+      },
+    ],
+    isApproved: {
+      type: Boolean,
+      default: null,
+    },
+
     isDeleted: {
       type: Boolean,
       default: false,

@@ -11,17 +11,13 @@ export const loginusercontroller = async (req, res) => {
     const { email, password } = req.body;
 
     let user = null;
-    let userType = "superadmin"; // default
+    let userType = "superadmin";
     let isStaff = false;
 
-    /* ===============================
-       1️⃣ Super Admin Login
-    =============================== */
+    /* 1️⃣ Super Admin */
     user = await User.findOne({ email });
 
-    /* ===============================
-       2️⃣ Staff Login (College Admin / Counsellor)
-    =============================== */
+    /* 2️⃣ Staff */
     if (!user) {
       user = await staffSchema.findOne({ email }).populate("college");
       if (user) {
@@ -30,29 +26,21 @@ export const loginusercontroller = async (req, res) => {
       }
     }
 
-    /* ===============================
-       3️⃣ Author/Writer Login (Editor/Writer)
-    =============================== */
+    /* 3️⃣ Author/Writer */
     if (!user) {
       user = await AuthorWriter.findOne({ email });
-
       if (user) {
         userType = "authorWriter";
       }
     }
 
-    /* ===============================
-       ❌ User Not Found
-    =============================== */
+    /* ❌ Not found */
     if (!user) {
       return res.status(400).json({ message: "User not found" });
     }
 
-    /* ===============================
-       ✅ Password Match
-    =============================== */
+    /* ✅ Password check */
     const isMatch = await bcrypt.compare(password, user.password);
-
     if (!isMatch) {
       return res.status(400).json({ message: "Invalid credentials" });
     }
@@ -60,25 +48,32 @@ export const loginusercontroller = async (req, res) => {
     /* ===============================
        🔐 Status Checks
     =============================== */
-    const isUserActive = user.isDeleted ? false : true;
+    // Block if soft-deleted
+    if (user.isDeleted) {
+      return res.status(403).json({
+        message:
+          "Your account has been deleted. Please contact the administrator.",
+      });
+    }
 
-    // Only staff has college status
+    // ✅ NEW: Block if inactive (applies to authorWriter; isActive may be undefined for old superadmin/staff docs)
+    if (userType === "authorWriter" && user.isActive === false) {
+      return res.status(403).json({
+        message:
+          "Your account has been deactivated. Please contact the administrator.",
+      });
+    }
+
+    const isUserActive = true; // passed all checks above
     const isCollegeActive = isStaff ? !user.college?.isDeleted : true;
 
-    /* ===============================
-       🔑 JWT Token
-    =============================== */
+    /* 🔑 JWT */
     const token = jwt.sign(
       {
         id: user._id,
         role: user.role,
-
-        // Staff only
         collegeId: isStaff ? user.college?._id : null,
-
-        // Author/Writer Permissions
         permissions: userType === "authorWriter" ? user.permissions : null,
-
         userType,
         isActive: isUserActive,
         collegeStatus: isCollegeActive ? "active" : "inactive",
@@ -87,45 +82,31 @@ export const loginusercontroller = async (req, res) => {
       { expiresIn: "1d" },
     );
 
-    /* ===============================
-       📊 Login Logs (Only for Staff/Superadmin)
-    =============================== */
+    /* 📊 Login Logs */
     let loginTime = null;
     let previousLoginTime = null;
     let previousLogoutTime = null;
 
-    if (isUserActive && isCollegeActive && userType !== "authorWriter") {
+    if (userType !== "authorWriter") {
       const lastLog = await loginlog
         .findOne({ user: user._id })
         .sort({ loginTime: -1 });
-
       previousLoginTime = lastLog?.loginTime || null;
       previousLogoutTime = lastLog?.logoutTime || null;
-
       const newLog = await recordLogin(user._id);
       loginTime = newLog.loginTime;
     }
 
-    /* ===============================
-       ✅ Response
-    =============================== */
     return res.json({
       message: "Login successful",
-
       token,
       id: user._id,
       role: user.role,
-
       userType,
-
       collegeId: isStaff ? user.college?._id : null,
-
-      // AuthorWriter only
       permissions: userType === "authorWriter" ? user.permissions : null,
-
       isActive: isUserActive,
       collegeStatus: isCollegeActive ? "active" : "inactive",
-
       loginTime,
       previousLoginTime,
       previousLogoutTime,

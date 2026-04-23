@@ -24,3 +24,8 @@ build/
 
 # Coverage reports
 coverage/
+
+sessions/*
+
+*.zip
+uploads/*

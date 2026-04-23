@@ -28,7 +28,7 @@ export const createFeeStructure = async (req, res) => {
 
     await Course.updateOne(
       { _id: courseId },
-      { $addToSet: { college: collegeId } }
+      { $addToSet: { college: collegeId } },
     );
 
     res.status(201).json({
@@ -37,6 +37,90 @@ export const createFeeStructure = async (req, res) => {
       data: newFeeStructure,
     });
   } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+};
+
+export const updateFeeStructure = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const { feesPerYear, eligibilityCriteria } = req.body;
+
+    // ✅ CHECK EXISTING RECORD
+    const existing = await feeStructure.findById(id);
+
+    if (!existing) {
+      return res.status(404).json({
+        success: false,
+        message: "Fee structure not found",
+      });
+    }
+
+    // ✅ VALIDATION
+    if (!feesPerYear || feesPerYear <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid fees required",
+      });
+    }
+
+    if (!eligibilityCriteria || eligibilityCriteria.trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: "Eligibility criteria is required",
+      });
+    }
+
+    // ✅ FILE HANDLING (OPTIONAL UPDATE)
+    let pdfPath = existing.feeStructurePdf;
+
+    if (
+      req.files &&
+      req.files.feestructure &&
+      req.files.feestructure.length > 0
+    ) {
+      const newFile = req.files.feestructure[0];
+
+      // Optional: validate file type
+      if (!newFile.mimetype.includes("pdf")) {
+        return res.status(400).json({
+          success: false,
+          message: "Only PDF files allowed",
+        });
+      }
+
+      pdfPath = newFile.path;
+
+      // 🔥 OPTIONAL: delete old file (recommended)
+      // const fs = require("fs");
+      // if (existing.feeStructurePdf) {
+      //   fs.unlink(existing.feeStructurePdf, () => {});
+      // }
+    }
+
+    // ✅ UPDATE DATA
+    const updated = await feeStructure.findByIdAndUpdate(
+      id,
+      {
+        feesPerYear,
+        eligibilityCriteria,
+        feeStructurePdf: pdfPath,
+      },
+      { new: true },
+    );
+
+    res.status(200).json({
+      success: true,
+      message: "Fee structure updated successfully",
+      data: updated,
+    });
+  } catch (error) {
+    console.error("Update Fee Error:", error);
+
     res.status(500).json({
       success: false,
       message: error.message,

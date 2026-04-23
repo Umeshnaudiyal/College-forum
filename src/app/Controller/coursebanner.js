@@ -32,7 +32,7 @@ export const getAllBanners = async (req, res) => {
   try {
     const banners = await CourseBanner.find({ isActive: true }).populate(
       "courseRef",
-      "fullCourseName shortCourseName"
+      "fullCourseName shortCourseName",
     );
 
     res.status(200).json(banners);

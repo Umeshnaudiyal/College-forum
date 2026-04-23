@@ -27,6 +27,7 @@ import {
   getCollegeHighlightByCollege,
   getCollegesByCity,
   getCollegesByState,
+  getCollegesForDashboard,
   getCollegeUniversities,
   getdashboarddata,
   getdashboarddatabycolgid,
@@ -34,9 +35,11 @@ import {
   getFooterUniversities,
   getNaacColleges,
   getscollegeid,
+  importCollegesFromExcel,
   searchColleges,
   searchcollegeSuggestions,
   submitAdmissionEnquiry,
+  toggleCollegeApproval,
   toggleCollegeStatus,
   updateCollege,
   upsertCollegeHighlight,
@@ -46,7 +49,9 @@ import {
   createStaff,
   deletestaff,
   getAllStaff,
+  getDailyStaffLogs,
   getstaffbycollegeid,
+  getStaffDailyDetail,
   updatestaff,
 } from "../app/Controller/staffController.js";
 import {
@@ -54,14 +59,22 @@ import {
   assignDownloadLeadToMain,
   createLead,
   createQuestionPaperDownloadLead,
+  exportLeadsCSV,
   getAllLead,
   getFilteredLeads,
   getfollowuplead,
   getleadbycollegeId,
   getLeadCounts,
+  getLeadCountsByCollegeId,
+  getLeadFilters,
   getPendingDownloadLeads,
   rejectLead,
+  sendBrochureTrack,
+  sendLeadOtp,
   updatelead,
+  updateLeadStage,
+  updateVerification,
+  verifyLeadOtp,
 } from "../app/Controller/leadController.js";
 import { addFollowUp } from "../app/Controller/followUpController.js";
 import { uploadbulkLeads } from "../app/Controller/bulkleadController.js";
@@ -75,6 +88,7 @@ import {
   createFeeStructure,
   getFeeStructure,
   getFeeStructurebycollegeId,
+  updateFeeStructure,
 } from "../app/Controller/feestructure.js";
 import {
   createRating,
@@ -91,9 +105,11 @@ import {
   getBlogById,
   getBlogsByExamsCategory,
   getBlogsByNewsCategory,
+  getBlogsForDashboard,
   getnewsByCollegeId,
   getnewsforcollege,
   softDeleteBlog,
+  toggleBlogApproval,
   updateBlog,
 } from "../app/Controller/Blog.js";
 import { createcontact } from "../app/Controller/dsomcontact.js";
@@ -220,6 +236,26 @@ import {
   togglePublishQuestionPaper,
   updateQuestionPaper,
 } from "../app/Controller/questionPaperController.js";
+import {
+  createAward,
+  deleteAward,
+  getAwardsByCollege,
+  updateAward,
+} from "../app/Controller/awardController.js";
+import {
+  createAdBanner,
+  deleteAdBanner,
+  getAdBanners,
+  updateAdBanner,
+} from "../app/Controller/Ad-bannerController.js";
+
+import { getDistricts, getStates } from "../app/Controller/location.js";
+import {
+  getAttendanceLogs,
+  getStaffAttendanceHistory,
+  getStaffAttendanceSummary,
+  getStaffMonthlyAttendance,
+} from "../app/Controller/loginlogs.js";
 
 const router = express.Router();
 
@@ -274,6 +310,10 @@ router.post("/collegerating", createRating);
 
 router.get("/getcollegerating/:collegeid", getRatings);
 
+router.get("/colleges/dashboard", getCollegesForDashboard);
+
+router.patch("/college/:id/approval", toggleCollegeApproval);
+
 router.post("/collegerating/:collegeid", updateMyRating);
 
 router.post("/submit-enquiry", submitAdmissionEnquiry);
@@ -297,6 +337,16 @@ router.put(
     { name: "collegephotogallery", maxCount: 50 },
   ]),
   updateCollege,
+);
+
+router.post(
+  "/import-colleges",
+  upload.fields([{ name: "file", maxCount: 1 }]),
+  (req, res, next) => {
+    req.file = req.files.file?.[0]; // normalize
+    next();
+  },
+  importCollegesFromExcel,
 );
 
 router.post("/college-highlight", upsertCollegeHighlight);
@@ -324,6 +374,17 @@ router.patch("/update-staff/:_id", updatestaff);
 router.get("/getcollegebycourseid/:_id", getcollegebycourseid);
 
 router.patch("/activate-staff/:id", activateStaff);
+
+router.get("/attendance", getAttendanceLogs);
+
+router.get("/attendance/:staffId", getStaffAttendanceHistory);
+
+router.get("/staff/:staffId/attendance", getStaffMonthlyAttendance);
+
+router.get("/staff/:staffId/attendance-summary", getStaffAttendanceSummary);
+
+router.get("/staff-logs/daily", getDailyStaffLogs);
+router.get("/staff-logs/daily/:staffId", getStaffDailyDetail);
 
 // ====================== Router for department ======================
 
@@ -357,6 +418,12 @@ router.post(
   createFeeStructure,
 );
 
+router.put(
+  "/updatefee/:id",
+  upload.fields([{ name: "feestructure", maxCount: 1 }]),
+  updateFeeStructure,
+);
+
 router.get("/getfeestructure/:collegeId/:courseId", getFeeStructure);
 
 router.get(
@@ -375,9 +442,23 @@ router.get("/popular-courses", getPopularCourses);
 
 router.post("/create-lead", createLead);
 
+router.post("/send-lead-otp", sendLeadOtp);
+
+router.post("/verify-lead-otp", verifyLeadOtp);
+
 router.get("/get-lead", getAllLead);
 
+router.get("/get-lead-filters", getLeadFilters);
+
+router.post("/send-brochure-track", sendBrochureTrack);
+
+router.get("/get-lead-count-by-id/:colgId", getLeadCountsByCollegeId);
+
 router.put("/update-lead/:_id", updatelead);
+
+router.put("/update-verification/:_id", updateVerification);
+
+router.put("/update-stage/:_id", updateLeadStage);
 
 router.patch("/delete-staff/:_id", deletestaff);
 
@@ -396,6 +477,8 @@ router.post(
 );
 
 router.get("/getleadfilter/filter", getFilteredLeads);
+
+router.get("/export-leads-csv", exportLeadsCSV);
 
 router.get("/getleadbyid/:colgId", getleadbycollegeId);
 
@@ -424,6 +507,10 @@ router.post(
 router.get("/blogs/:id", getBlogById);
 
 router.get("/getblog/:id", getBlog);
+
+router.get("/get-blogs/dashboard", getBlogsForDashboard);
+
+router.patch("/blog/:id/approval", toggleBlogApproval);
 
 router.get("/getcollegenews/:_id", getnewsByCollegeId);
 
@@ -549,9 +636,7 @@ router.post(
   createBanner,
 );
 
-
 router.get("/course-banner", getAllBanners);
-
 
 router.put(
   "/course-banner/:id",
@@ -778,6 +863,7 @@ router.get("/questionpaper/:slug", getQuestionPaperBySlug);
 ============================================ */
 
 /* CREATE QUESTION PAPER */
+
 router.post(
   "/questionpaper/create",
   upload.fields([
@@ -789,6 +875,7 @@ router.post(
 );
 
 /* UPDATE QUESTION PAPER */
+
 router.put(
   "/questionpaper/update/:id",
   upload.fields([
@@ -808,6 +895,7 @@ router.delete("/questionpaper/delete/:id", softDeleteQuestionPaper);
 router.put("/questionpaper/restore/:id", restoreQuestionPaper);
 
 /* TOGGLE PUBLISH */
+
 router.put("/questionpaper/toggle-publish/:id", togglePublishQuestionPaper);
 
 router.get("/download-leads", getPendingDownloadLeads);
@@ -817,5 +905,50 @@ router.put("/assign-download-lead/:id", assignDownloadLeadToMain);
 router.get("/stats/:userId", getDashboardStats);
 
 router.post("/download-zip", downloadQuestionPaperZip);
+
+/* ============================================
+   College Award Routes
+============================================ */
+
+/*
+Add Award
+*/
+router.post("/add-award", createAward);
+
+/*
+Get Awards by College
+*/
+router.get("/college-awards/:collegeId", getAwardsByCollege);
+
+/*
+Delete Award
+*/
+router.patch("/update-award/:id", updateAward);
+
+router.patch("/delete-award/:id", deleteAward);
+
+/* ============================================
+  Ad banner Routes
+============================================ */
+
+router.post(
+  "/ad-banner/create",
+  upload.fields([{ name: "adBanner", maxCount: 10 }]),
+  createAdBanner,
+);
+
+router.get("/ad-banner/get-ad-banner", getAdBanners);
+
+router.put(
+  "/ad-banner/:bannerId",
+  upload.fields([{ name: "adBanner", maxCount: 10 }]),
+  updateAdBanner,
+);
+
+router.delete("/ad-banner/:bannerId", deleteAdBanner);
+
+router.get("/location/states", getStates);
+
+router.get("/location/districts/:state", getDistricts);
 
 export default router;

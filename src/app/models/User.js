@@ -9,7 +9,6 @@ const userSchema = new mongoose.Schema(
     password: String,
     role: String,
 
-    // ✅ NEW FIELDS (won't affect existing users)  
     userAvatar: {
       type: String,
       default: "",

@@ -17,7 +17,7 @@ const feeStructureSchema = new mongoose.Schema(
     departmentId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Department",
-      required: true,
+      // required: true,
     },
 
     feesPerYear: {
@@ -34,7 +34,7 @@ const feeStructureSchema = new mongoose.Schema(
       type: String, // File path or URL
     },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 export default mongoose.model("FeeStructure", feeStructureSchema);

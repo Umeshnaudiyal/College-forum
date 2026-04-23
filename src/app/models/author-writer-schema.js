@@ -10,7 +10,7 @@ const authorWriterSchema = new mongoose.Schema(
       required: true,
       unique: true,
     },
-
+      
     password: { type: String, required: true },
 
     role: {
@@ -30,20 +30,9 @@ const authorWriterSchema = new mongoose.Schema(
     },
 
     // ✅ Social Links
-    linkedinUrl: {
-      type: String,
-      default: "",
-    },
-
-    facebookUrl: {
-      type: String,
-      default: "",
-    },
-
-    xUrl: {
-      type: String,
-      default: "",
-    },
+    linkedinUrl: { type: String, default: "" },
+    facebookUrl: { type: String, default: "" },
+    xUrl: { type: String, default: "" },
 
     permissions: {
       blogs: {
@@ -52,13 +41,19 @@ const authorWriterSchema = new mongoose.Schema(
         publish: { type: Boolean, default: false },
         delete: { type: Boolean, default: false },
       },
-
       colleges: {
         add: { type: Boolean, default: false },
         edit: { type: Boolean, default: false },
-        approve: { type: Boolean, default: false }, // optional
+        approve: { type: Boolean, default: false },
       },
     },
+
+    // ✅ Soft Delete (existing)
+    isDeleted: { type: Boolean, default: false },
+
+    // ✅ NEW: Active/Inactive toggle by superadmin
+    //    default: true — backward-compatible, all old users stay active
+    isActive: { type: Boolean, default: true },
   },
   { timestamps: true },
 );

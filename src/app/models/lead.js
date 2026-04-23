@@ -68,6 +68,27 @@ const leadSchema = new mongoose.Schema({
     // enum: ["Website", "Facebook", "Instagram", "Walk-In", "Referral", "self"],
     default: "self",
   },
+
+  verified: {
+    email: {
+      type: Boolean,
+      default: false,
+    },
+    otp: {
+      type: Boolean,
+      default: false,
+    },
+    call: {
+      type: Boolean,
+      default: false,
+    },
+  },
+
+  leadStage: {
+    type: String,
+    default: "Pending",
+  },
+
   message: {
     type: String,
   },
@@ -127,6 +148,57 @@ const leadSchema = new mongoose.Schema({
       ref: "Template",
     },
   ],
+
+  brochureSent: [
+    {
+      sentBy: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "Staff", // or Admin
+      },
+      college: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "College",
+        default: null, // null = superadmin
+      },
+      sentAt: {
+        type: Date,
+        default: Date.now,
+      },
+      mode: {
+        type: String, // whatsapp / email
+      },
+    },
+  ],
+
+  rejectedBy: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "College",
+    },
+  ],
+
+  admittedBy: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "College",
+    },
+  ],
+
+  leadStageBy: [
+    {
+      college: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: "College",
+      },
+      stage: {
+        type: String,
+        default: "Pending",
+      },
+    },
+  ],
+
+  otp: String,
+  otpExpiry: Date,
 
   followup: [followUpSchema],
 });

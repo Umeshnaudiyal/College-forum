@@ -11,10 +11,31 @@ import collegehiglights from "../models/highlight.js";
 import blogSchema from "../models/blog-schema.js";
 import Hostel from "../models/hostelschema.js";
 import Template from "../models/template.js";
+import XLSX from "xlsx";
+import { FACILITIES } from "../../config/facilitites.js";
+
+const sanitize = (val) =>
+  val === null || val === undefined ? undefined : String(val).trim();
+
+const makeSlug = (text) =>
+  String(text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "");
+
+const fixPhone = (val) => {
+  if (!val) return undefined;
+  return String(val).replace(/\.0$/, "").trim();
+};
 
 const isValidSlug = (slug) => {
   return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
 };
+
+const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+const isValidPhone = (phone) => /^[6-9]\d{9}$/.test(phone); // Indian mobile format
 
 export const createCollege = async (req, res) => {
   try {
@@ -70,6 +91,7 @@ export const createCollege = async (req, res) => {
     const newCollege = new College({
       ...req.body, // includes slug manually entered
       slug, // 🔥 explicitly set
+      isApproved: false,
       collegeLogo: req.files.collegeLogo[0].path,
       collegeCoverPhoto: req.files.collegeCoverPhoto[0].path,
       collegephotogallery: galleryImages,
@@ -107,18 +129,227 @@ export const createCollege = async (req, res) => {
   }
 };
 
+export const importCollegesFromExcel = async (req, res) => {
+  try {
+    // 1. File check
+    if (!req.file) {
+      return res.status(400).json({ message: "Excel file is required." });
+    }
+
+    // 2. Read file
+    let rows;
+    try {
+      const workbook = XLSX.readFile(req.file.path);
+      const sheetName = workbook.SheetNames[0];
+      rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName]);
+    } catch (err) {
+      return res.status(400).json({
+        message: "Invalid Excel file format.",
+      });
+    }
+
+    if (!rows.length) {
+      return res.status(400).json({
+        message: "Excel is empty.",
+      });
+    }
+
+    // 3. REMOVE EMPTY ROWS
+    rows = rows.filter((row) =>
+      Object.values(row).some((v) => v !== null && v !== ""),
+    );
+
+    const errors = [];
+    const savedData = [];
+    let skipped = 0;
+
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      const rowNum = i + 2;
+
+      try {
+        // 4. CLEAN DATA
+        const collegeName = sanitize(row.collegeName);
+        const affiliatedUniversity = sanitize(row.affiliatedUniversity);
+        const collegeEmail = sanitize(row.collegeEmail)?.toLowerCase();
+        const phoneNumber = fixPhone(row.phoneNumber);
+        const address =
+          sanitize(row.address)?.length >= 10
+            ? sanitize(row.address)
+            : `${sanitize(row.address) || ""}, India`;
+
+        const collegeDesc =
+          sanitize(row.collegeDesc)?.length >= 10
+            ? sanitize(row.collegeDesc)
+            : `${sanitize(row.collegeDesc) || ""} - A reputed institution.`;
+
+        const metaTitle = sanitize(row.metaTitle) || collegeName;
+
+        const metaDescription =
+          sanitize(row.metaDescription)?.length >= 50
+            ? sanitize(row.metaDescription)
+            : `${collegeName} is a reputed college offering quality education and excellent facilities for students.`;
+
+        const slug = sanitize(row.slug) || makeSlug(collegeName);
+
+        // 5. VALIDATIONS
+        if (!collegeName || collegeName.length < 2)
+          throw new Error("Invalid collegeName");
+
+        if (!affiliatedUniversity)
+          throw new Error("affiliatedUniversity required");
+
+        if (!collegeEmail || !isValidEmail(collegeEmail))
+          throw new Error("Invalid email");
+
+        if (!phoneNumber || !isValidPhone(phoneNumber))
+          throw new Error("Invalid phone number");
+
+        // 6. CHECK DUPLICATE SLUG
+        const existing = await College.findOne({ slug });
+        if (existing) {
+          skipped++;
+          errors.push(`Row ${rowNum}: Duplicate slug "${slug}" skipped`);
+          continue;
+        }
+
+        // 7. SAFE FACILITIES
+        let facilities = [];
+        if (row.facilities) {
+          facilities = String(row.facilities)
+            .split(",")
+            .map((f) => f.trim())
+            .map((key) => {
+              const facility = FACILITIES[key];
+              if (!facility) return null;
+              return {
+                name: key,
+                icon: facility.icon,
+                description: facility.description,
+              };
+            })
+            .filter(Boolean);
+        }
+
+        // 8. SAFE GALLERY
+        const galleryImages = row.collegephotogallery
+          ? String(row.collegephotogallery)
+              .split(",")
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : [];
+
+        // 9. SAFE MAP URL
+        const mapUrl =
+          row.collegeLocationUrl && row.collegeLocationUrl.includes("google")
+            ? row.collegeLocationUrl
+            : undefined;
+
+        // 10. CREATE OBJECT
+        const newCollege = new College({
+          collegeName,
+          affiliatedUniversity,
+          collegeEmail,
+          phoneNumber,
+          address,
+          collegeDesc,
+          metaTitle,
+          metaDescription,
+          slug,
+
+          // Optional
+          collegeLogo: sanitize(row.collegeLogo),
+          collegeCoverPhoto: sanitize(row.collegeCoverPhoto),
+          collegeownername: sanitize(row.collegeownername),
+          collegeheadname: sanitize(row.collegeheadname),
+          collegebrochure: sanitize(row.collegebrochure),
+          collegetype: sanitize(row.collegetype),
+          establishYear: row.establishYear
+            ? Number(row.establishYear)
+            : undefined,
+          websiteLink: sanitize(row.websiteLink),
+          landlineNumber: sanitize(row.landlineNumber),
+          naacGrade: sanitize(row.naacGrade),
+          principalDirectorName: sanitize(row.principalDirectorName),
+          pinZipCode: sanitize(row.pinZipCode),
+          country: sanitize(row.country),
+          state: sanitize(row.state),
+          city: sanitize(row.city),
+          collegeLocationUrl: mapUrl,
+          collegeForumLink: sanitize(row.collegeForumLink),
+          metaKeywords: sanitize(row.metaKeywords),
+          HighlightedText: sanitize(row.HighlightedText),
+          HighlightedColor: sanitize(row.HighlightedColor),
+          collegeownerphoto: sanitize(row.collegeownerphoto),
+
+          facilities,
+          collegephotogallery: galleryImages,
+        });
+
+        const saved = await newCollege.save();
+
+        // 11. LINK UNIVERSITY
+        const university = await University.findOne({
+          universityname: affiliatedUniversity,
+        });
+
+        if (university) {
+          university.college.push(saved._id);
+          await university.save();
+        }
+
+        // 12. LINK COURSES
+        if (row.courses) {
+          const courseIds = String(row.courses)
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean);
+
+          if (courseIds.length) {
+            await Course.updateMany(
+              { _id: { $in: courseIds } },
+              { $addToSet: { college: saved._id } },
+            );
+          }
+        }
+
+        savedData.push(saved);
+      } catch (err) {
+        errors.push(`Row ${rowNum}: ${err.message}`);
+      }
+    }
+
+    return res.status(200).json({
+      message: `Import completed`,
+      imported: savedData.length,
+      skipped,
+      errors,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Server error",
+      error: error.message,
+    });
+  }
+};
+
 export const getcollege = async (req, res) => {
   try {
-    const college = await College.find()
+    const college = await College.find({
+      $or: [
+        { isApproved: true },
+        { isApproved: null }, // legacy colleges without the field
+        { isApproved: { $exists: false } }, // extra safety
+      ],
+    })
       .populate("staff")
-      .sort({ collegeName: 1 }); // ✅ A → Z order
+      .sort({ createdAt: -1 });
 
     res.status(200).json(college);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
-
 // delete college
 
 export const deletecollege = async (req, res) => {
@@ -284,6 +515,7 @@ const toArray = (value) => {
 };
 
 /* ===================== CONTROLLER ===================== */
+
 export const updateCollege = async (req, res) => {
   try {
     const collegeId = req.params.id;
@@ -340,6 +572,24 @@ export const updateCollege = async (req, res) => {
         updates[field] = body[field];
       }
     });
+
+    /* ===================== FACILITIES ===================== */
+    
+    if (body["facilities[]"] !== undefined || body.facilities !== undefined) {
+      const rawKeys = toArray(body["facilities[]"] ?? body.facilities);
+
+      updates.facilities = rawKeys.map((key) => {
+        const facility = FACILITIES[key];
+        if (!facility) {
+          throw new Error(`Invalid facility key: ${key}`);
+        }
+        return {
+          name: key,
+          icon: facility.icon,
+          description: facility.description,
+        };
+      });
+    }
 
     /* ===================== SLUG CHECK ===================== */
     if (body.slug) {
@@ -1156,5 +1406,56 @@ export const getDashboardStats = async (req, res) => {
     res.status(500).json({
       message: err.message,
     });
+  }
+};
+
+export const toggleCollegeApproval = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isApproved } = req.body;
+
+    if (typeof isApproved !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isApproved must be a boolean",
+      });
+    }
+
+    const college = await College.findByIdAndUpdate(
+      id,
+      { isApproved },
+      { new: true },
+    );
+
+    if (!college) {
+      return res.status(404).json({
+        success: false,
+        message: "College not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `College ${isApproved ? "approved" : "unapproved"} successfully`,
+      college,
+    });
+  } catch (error) {
+    console.error("Toggle Approval Error:", error);
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update approval status",
+    });
+  }
+};
+
+export const getCollegesForDashboard = async (req, res) => {
+  try {
+    const colleges = await College.find({ isDeleted: { $ne: true } })
+      .populate("staff")
+      .sort({ createdAt: -1 }); // newest first
+
+    res.status(200).json(colleges);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
   }
 };

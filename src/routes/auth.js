@@ -20,8 +20,14 @@ import {
   getSingleAuthorWriter,
   restoreAuthorWriter,
   softDeleteAuthorWriter,
+  toggleActiveStatus,
   updateAuthorWriter,
 } from "../app/Controller/authorController.js";
+import {
+  getLogoutLogs,
+  getLogoutStats,
+  saveLogoutLog,
+} from "../app/Controller/logoutlogs.js";
 
 // import authenticateJWT from '../app/middleware/Auth.js'
 
@@ -66,5 +72,16 @@ router.get("/author-writer/:id", getSingleAuthorWriter);
 router.delete("/author-writer/:id", softDeleteAuthorWriter);
 
 router.put("/author-writer/restore/:id", restoreAuthorWriter);
+
+router.put("/author-writer/toggle-active/:id", toggleActiveStatus);
+
+// GET today's work stats before logout modal
+router.get("/logout-stats/:staffId", getLogoutStats);
+
+// POST save logout log entry
+router.post("/save-logout-log", saveLogoutLog);
+
+// GET all logout logs (admin reporting)
+router.get("/logout-logs", getLogoutLogs);
 
 export default router;

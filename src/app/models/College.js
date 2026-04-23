@@ -6,11 +6,11 @@ const collegeSchema = new mongoose.Schema(
   {
     collegeLogo: {
       type: String,
-      required: [true, "College logo is required"],
+      // required: [true, "College logo is required"],
     },
     collegeCoverPhoto: {
       type: String,
-      required: [true, "College cover photo is required"],
+      // required: [true, "College cover photo is required"],
     },
     collegeownername: {
       type: String,
@@ -40,11 +40,11 @@ const collegeSchema = new mongoose.Schema(
     },
     collegephotogallery: {
       type: Array,
-      required: [true, "College photos is required"],
+      // required: [true, "College photos is required"],
     },
     collegeownerphoto: {
       type: String,
-      required: [true, "College Owner photo is required"],
+      // required: [true, "College Owner photo is required"],
     },
     collegeName: {
       type: String,
@@ -53,7 +53,7 @@ const collegeSchema = new mongoose.Schema(
     },
     establishYear: {
       type: Number,
-      required: true,
+      // required: true,
       min: [1900, "Year must be >= 1900"],
       max: [2040, "Year must be <= 2040"],
     },
@@ -98,15 +98,15 @@ const collegeSchema = new mongoose.Schema(
     },
     country: {
       type: String,
-      required: true,
+      // required: true,
     },
     state: {
       type: String,
-      required: true,
+      // required: true,
     },
     city: {
       type: String,
-      required: true,
+      // required: true,
     },
 
     address: {
@@ -170,6 +170,10 @@ const collegeSchema = new mongoose.Schema(
     isDeleted: {
       type: Boolean,
       default: false,
+    },
+    isApproved: {
+      type: Boolean,
+      default: null,
     },
     staff: [
       {

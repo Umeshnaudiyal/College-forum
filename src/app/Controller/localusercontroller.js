@@ -71,6 +71,7 @@ export const sendOtp = async (req, res) => {
 /* =====================
    VERIFY OTP
 ===================== */
+
 export const verifyOtp = async (req, res) => {
   try {
     const { email, otp } = req.body;

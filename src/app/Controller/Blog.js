@@ -7,8 +7,8 @@ export const createBlog = async (req, res) => {
   try {
     const {
       title,
-      authorName, // ✅ keep
-      author, // ✅ new optional user reference
+      authorName,
+      author,
       category,
       content,
       allowIndex,
@@ -19,7 +19,19 @@ export const createBlog = async (req, res) => {
       collegeId,
       slug,
       featuredTitle,
+      faq,
+      showPopup,
     } = req.body;
+
+    let parsedFaq = [];
+
+    if (faq) {
+      try {
+        parsedFaq = typeof faq === "string" ? JSON.parse(faq) : faq;
+      } catch (err) {
+        parsedFaq = [];
+      }
+    }
 
     const blog = new blogSchema({
       title,
@@ -35,6 +47,8 @@ export const createBlog = async (req, res) => {
       collegeId,
       slug,
       featuredTitle,
+      showPopup: showPopup === "true" || showPopup === true,
+      faq: parsedFaq,
       featuredImage: req.files?.featuredImage?.[0]?.path || "",
     });
 
@@ -66,9 +80,34 @@ export const getAllBlogs = async (req, res) => {
     const limit = parseInt(req.query.limit) || 10;
     const skip = (page - 1) * limit;
 
-    const filter = {
+    const { category, search } = req.query;
+
+    // ✅ PUBLIC: only approved + legacy blogs
+    let filter = {
       $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+      $and: [
+        {
+          $or: [
+            { isApproved: true },
+            { isApproved: null },
+            { isApproved: { $exists: false } }, // legacy
+          ],
+        },
+      ],
     };
+
+    if (category && category !== "blog") {
+      filter.category = new RegExp(`^${category}$`, "i");
+    }
+
+    if (search && search.trim() !== "") {
+      filter.$and.push({
+        $or: [
+          { title: { $regex: search, $options: "i" } },
+          { metaDescription: { $regex: search, $options: "i" } },
+        ],
+      });
+    }
 
     const [blogs, total] = await Promise.all([
       blogSchema
@@ -80,14 +119,27 @@ export const getAllBlogs = async (req, res) => {
       blogSchema.countDocuments(filter),
     ]);
 
+    const formattedBlogs = blogs.map((blog) => ({
+      ...blog._doc,
+      authorName: blog.author
+        ? `${blog.author.f_name || ""} ${blog.author.l_name || ""}`.trim()
+        : "Admin",
+    }));
+
     res.json({
       success: true,
-      data: blogs,
+      data: formattedBlogs,
       total,
       page,
+      totalPages: Math.ceil(total / limit),
     });
   } catch (error) {
-    res.status(500).json({ success: false, error: error.message });
+    console.error("Get Blogs Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch blogs",
+      error: error.message,
+    });
   }
 };
 
@@ -110,6 +162,140 @@ export const getBlogById = async (req, res) => {
   } catch (error) {
     return res.status(500).json({
       success: false,
+      error: error.message,
+    });
+  }
+};
+
+export const getBlogsForDashboard = async (req, res) => {
+  try {
+    const page = parseInt(req.query.page) || 1;
+    const limit = parseInt(req.query.limit) || 10;
+    const skip = (page - 1) * limit;
+
+    const { search, approvalFilter } = req.query;
+
+    // Dashboard: show all non-deleted
+    let filter = {
+      $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+    };
+
+    // ✅ Approval filter — only false = pending, everything else = approved
+    if (approvalFilter === "approved") {
+      filter.isApproved = { $ne: false };
+    } else if (approvalFilter === "pending") {
+      filter.isApproved = false;
+    }
+    // "all" → no extra filter
+
+    // ✅ Search
+    if (search && search.trim() !== "") {
+      filter.$and = [
+        {
+          $or: [
+            { title: { $regex: search, $options: "i" } },
+            { metaDescription: { $regex: search, $options: "i" } },
+            { authorName: { $regex: search, $options: "i" } },
+            { category: { $regex: search, $options: "i" } },
+          ],
+        },
+      ];
+    }
+
+    const baseDeleted = {
+      $or: [{ isDeleted: false }, { isDeleted: { $exists: false } }],
+    };
+
+    const [blogs, total, totalAll, totalApproved, totalPending] =
+      await Promise.all([
+        blogSchema
+          .find(filter)
+          .populate("author", "f_name l_name userAvatar bio role")
+          .sort({ createdAt: -1 })
+          .skip(skip)
+          .limit(limit),
+
+        blogSchema.countDocuments(filter),
+
+        // all non-deleted
+        blogSchema.countDocuments(baseDeleted),
+
+        // approved = not explicitly false (true + null + missing)
+        blogSchema.countDocuments({
+          ...baseDeleted,
+          isApproved: { $ne: false },
+        }),
+
+        // pending = explicitly false
+        blogSchema.countDocuments({
+          ...baseDeleted,
+          isApproved: false,
+        }),
+      ]);
+
+    const formattedBlogs = blogs.map((blog) => ({
+      ...blog._doc,
+      authorName: blog.author
+        ? `${blog.author.f_name || ""} ${blog.author.l_name || ""}`.trim()
+        : blog.authorName || "Admin",
+    }));
+
+    res.json({
+      success: true,
+      data: formattedBlogs,
+      total,
+      page,
+      totalPages: Math.ceil(total / limit),
+      counts: {
+        all: totalAll,
+        approved: totalApproved,
+        pending: totalPending,
+      },
+    });
+  } catch (error) {
+    console.error("Dashboard Blogs Error:", error);
+    res.status(500).json({
+      success: false,
+      message: "Failed to fetch dashboard blogs",
+      error: error.message,
+    });
+  }
+};
+
+export const toggleBlogApproval = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { isApproved } = req.body;
+
+    if (typeof isApproved !== "boolean") {
+      return res.status(400).json({
+        success: false,
+        message: "isApproved must be a boolean",
+      });
+    }
+
+    const blog = await blogSchema.findByIdAndUpdate(
+      id,
+      { isApproved },
+      { new: true },
+    );
+
+    if (!blog) {
+      return res.status(404).json({
+        success: false,
+        message: "Blog not found",
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Blog ${isApproved ? "approved" : "unapproved"} successfully`,
+      blog,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to toggle blog approval",
       error: error.message,
     });
   }
@@ -214,7 +400,8 @@ export const updateBlog = async (req, res) => {
     const {
       title,
       authorName,
-      author, // ✅ new optional
+      author,
+      faq,
       category,
       content,
       allowIndex,
@@ -225,7 +412,18 @@ export const updateBlog = async (req, res) => {
       collegeId,
       slug,
       featuredTitle,
+      showPopup,
     } = req.body;
+
+    let parsedFaq;
+
+    if (faq) {
+      try {
+        parsedFaq = typeof faq === "string" ? JSON.parse(faq) : faq;
+      } catch {
+        parsedFaq = blog.faq;
+      }
+    }
 
     // ✅ Update fields
     blog.title = title ?? blog.title;
@@ -240,6 +438,10 @@ export const updateBlog = async (req, res) => {
     blog.featuredAlt = featuredAlt ?? blog.featuredAlt;
     blog.slug = slug ?? blog.slug;
     blog.featuredTitle = featuredTitle ?? blog.featuredTitle;
+    blog.showPopup = showPopup === "true" || showPopup === true;
+    if (parsedFaq) {
+      blog.faq = parsedFaq;
+    }
 
     // ✅ Handle college change
     if (collegeId && collegeId !== blog.collegeId) {

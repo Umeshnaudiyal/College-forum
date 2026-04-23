@@ -124,7 +124,7 @@ export const sendDailyLeadReport = async () => {
     // 📧 SUPER ADMIN EMAIL
     // ============================
     await sendLeadEmail({
-      to: "umeshnauriyal0007@gmail.com",
+      to: "collegeforum360@gmail.com",
       subject: "📊 Daily Staff Report",
       html: generateSuperAdminTemplate(staffSummary),
     });
